@@ -7,10 +7,16 @@ on:
     - cron: '0 */12 * * *'
   workflow_dispatch: # Manuelles Ausloesen ueber die GitHub-UI
 
+permissions:
+  contents: write
+
 jobs:
   wake-up:
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -21,3 +27,19 @@ jobs:
 
       - name: Wake up application
         run: streamlit-wakeup "https://ppwr-rollenpruefung.streamlit.app"
+
+      - name: Record ping timestamp
+        run: |
+          mkdir -p .github/keepalive
+          date -u +"Letzter Keep-Alive-Ping: %Y-%m-%dT%H:%M:%SZ" > .github/keepalive/last_ping.txt
+
+      # GitHub deaktiviert geplante Workflows automatisch nach 60 Tagen ohne
+      # Repository-Aktivitaet. Ein Commit bei jedem Lauf zaehlt als Aktivitaet
+      # und verhindert damit die automatische Deaktivierung dauerhaft.
+      - name: Commit timestamp if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add .github/keepalive/last_ping.txt
+          git diff --cached --quiet || git commit -m "chore: Keep-Alive-Ping [skip ci]"
+          git push
